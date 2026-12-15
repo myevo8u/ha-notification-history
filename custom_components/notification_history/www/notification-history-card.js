@@ -27,6 +27,9 @@ const I18N = {
     deleted: "Deleted",
     deleted_ok: "Notification deleted",
     undo: "Undo",
+    clear_visible: "Clear visible",
+    clear_confirm: (n) => `Delete ${n} visible notification${n === 1 ? "" : "s"}?`,
+    cleared_ok: (n) => `${n} notification${n === 1 ? "" : "s"} deleted`,
     show_deleted: "Show deleted",
     hide_deleted: "Hide deleted",
     show_removed: "Show removed",
@@ -76,6 +79,9 @@ const I18N = {
     deleted: "Supprimée",
     deleted_ok: "Notification supprimée",
     undo: "Annuler",
+    clear_visible: "Effacer les visibles",
+    clear_confirm: (n) => `Supprimer ${n} notification${n > 1 ? "s" : ""} visible${n > 1 ? "s" : ""} ?`,
+    cleared_ok: (n) => `${n} notification${n > 1 ? "s" : ""} supprimée${n > 1 ? "s" : ""}`,
     show_deleted: "Afficher les supprimées",
     hide_deleted: "Masquer les supprimées",
     show_removed: "Afficher les retirées",
@@ -481,6 +487,8 @@ class NotificationHistoryCard extends HTMLElement {
         .title-card { font-size: 20px; font-weight: 500; padding: 4px 4px 12px; color: var(--primary-text-color); flex: 1; min-width: 0; }
         .toggle { flex: none; margin-bottom: 12px; font-weight: 500; font-size: 12px; padding: 4px 10px; }
         .toggle.on { border-color: var(--primary-color); }
+        .toggle.clear { color: var(--error-color); }
+        .toggle.clear ha-icon { color: var(--error-color); }
         .icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
                 margin: -6px -8px -6px 0; padding: 0; border: none; border-radius: 50%; background: none; cursor: pointer;
                 color: var(--secondary-text-color); }
@@ -525,6 +533,7 @@ class NotificationHistoryCard extends HTMLElement {
           <button class="btn toggle" data-toggle-removed><ha-icon></ha-icon><span></span></button>
           ${this._hass?.user?.is_admin ? `<button class="btn toggle" data-toggle-all><ha-icon></ha-icon><span></span></button>` : ""}
           ${this._config.delete !== false ? `<button class="btn toggle" data-toggle><ha-icon></ha-icon><span></span></button>` : ""}
+          ${this._config.delete !== false ? `<button class="btn toggle clear" data-clear-visible><ha-icon icon="mdi:delete-sweep-outline"></ha-icon><span></span></button>` : ""}
         </div>
         <div class="list"></div>
       </ha-card>`;
@@ -544,6 +553,8 @@ class NotificationHistoryCard extends HTMLElement {
       this._showAll = !this._showAll;
       this._resubscribe();
     });
+    this._clearBtn = this.shadowRoot.querySelector("[data-clear-visible]");
+    this._clearBtn?.addEventListener("click", () => this._clearVisible());
     this._nodes = new Map(); // notification id -> its element
   }
 
@@ -634,6 +645,10 @@ class NotificationHistoryCard extends HTMLElement {
       this._toggleAll.querySelector("ha-icon").setAttribute("icon", this._showAll ? "mdi:account-group-outline" : "mdi:account-outline");
       this._toggleAll.querySelector("span").textContent = this._showAll ? t.only_mine : t.show_all;
     }
+    if (this._clearBtn) {
+      this._clearBtn.style.display = (this._items || []).some((n) => !n.deleted_ts) ? "" : "none";
+      this._clearBtn.querySelector("span").textContent = t.clear_visible;
+    }
     const next = new Map();
     let nodes = [];
     if (this._error) {
@@ -705,6 +720,32 @@ class NotificationHistoryCard extends HTMLElement {
       if (deleted) this._toast(t.deleted_ok, { text: t.undo, action: () => this._delete(id, false) });
     } catch (e) {
       this._toast(t.run_ko(e.message || e));
+    }
+  }
+
+  // Soft delete every notification loaded and visible in the card (the active filters, the
+  // admin "only mine" toggle and the page limit decide what that is). Filtered-out and not yet
+  // loaded notifications are left alone. Same as the row's delete button: undo restores them.
+  async _clearVisible() {
+    const t = this._t;
+    const ids = (this._items || []).filter((n) => !n.deleted_ts).map((n) => n.id);
+    if (!ids.length || !window.confirm(t.clear_confirm(ids.length))) return;
+    try {
+      const res = await this._hass.callWS({ type: "notification_history/delete_many", record_ids: ids, deleted: true });
+      for (const r of res.records || []) this._onEvent({ record: r });
+      const n = (res.records || []).length;
+      if (n) this._toast(t.cleared_ok(n), { text: t.undo, action: () => this._deleteMany(ids, false) });
+    } catch (e) {
+      this._toast(t.run_ko(e.message || e));
+    }
+  }
+
+  async _deleteMany(ids, deleted) {
+    try {
+      const res = await this._hass.callWS({ type: "notification_history/delete_many", record_ids: ids, deleted });
+      for (const r of res.records || []) this._onEvent({ record: r });
+    } catch (e) {
+      this._toast(this._t.run_ko(e.message || e));
     }
   }
 

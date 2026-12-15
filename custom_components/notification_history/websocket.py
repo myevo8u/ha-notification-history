@@ -101,6 +101,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_groups)
     websocket_api.async_register_command(hass, ws_run_action)
     websocket_api.async_register_command(hass, ws_delete)
+    websocket_api.async_register_command(hass, ws_delete_many)
 
 
 @websocket_api.websocket_command(
@@ -234,3 +235,32 @@ def ws_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
         return
     manager.set_deleted(record, msg["deleted"])
     connection.send_result(msg["id"], {"record": _public(record)})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/delete_many",
+        vol.Required("record_ids"): vol.All([str], vol.Length(max=1000)),
+        vol.Optional("deleted", default=True): bool,
+    }
+)
+@callback
+def ws_delete_many(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Soft delete (or restore) several notifications at once.
+
+    Records the user cannot see are skipped silently; the response lists the ones that changed.
+    """
+    manager = _manager(hass)
+    if manager is None:
+        connection.send_error(msg["id"], "not_loaded", "Notification History is not set up")
+        return
+    changed: list[dict[str, Any]] = []
+    for record_id in msg["record_ids"]:
+        record = manager.store.get(record_id)
+        if record is None or not _visible(record, connection.user):
+            continue
+        before = bool(record.get("deleted_ts"))
+        manager.set_deleted(record, msg["deleted"])
+        if bool(record.get("deleted_ts")) != before:
+            changed.append(_public(record))
+    connection.send_result(msg["id"], {"records": changed})
