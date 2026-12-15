@@ -4,6 +4,7 @@ Same pattern as the author's other integrations: a Lovelace resource (the
 standard mechanism for custom cards) rather than `add_extra_js_url`, versioned
 from CARD_VERSION so browsers pick up changes after an update.
 """
+
 from __future__ import annotations
 
 import logging
@@ -16,7 +17,7 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-CARD_VERSION = "0.7.0"
+CARD_VERSION = "0.8.0"
 CARD_URL_PATH = "/notification_history/notification-history-card.js"
 _REGISTERED = f"{DOMAIN}_frontend_registered"
 
