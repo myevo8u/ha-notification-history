@@ -9,6 +9,7 @@ const I18N = {
     empty: "No notifications.",
     not_loaded: "The Notification History integration is not set up.",
     more: "Show more",
+    search: "Search notifications",
     open: "Open",
     clip: "Watch clip",
     play: "Play",
@@ -63,6 +64,7 @@ const I18N = {
     empty: "Aucune notification.",
     not_loaded: "L'intégration Notification History n'est pas configurée.",
     more: "Voir plus",
+    search: "Rechercher dans les notifications",
     open: "Ouvrir",
     clip: "Voir le clip",
     play: "Écouter",
@@ -181,6 +183,7 @@ class NotificationHistoryCard extends HTMLElement {
     this._showRemoved = !!this._config.show_removed; // switched from the card, not saved
     this._showAll = !!this._config.show_all; // admins only; switched from the card, not saved
     this._expanded = new Set(); // stack parents whose earlier versions are shown
+    this._search = ""; // runtime search, not saved
     this._items = null;
     this._more = false;
     this._list = null; // the shell (title, styles) depends on the config: built again
@@ -204,6 +207,7 @@ class NotificationHistoryCard extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._timer);
+    clearTimeout(this._searchTimer);
     this._unsubscribe();
   }
 
@@ -239,6 +243,7 @@ class NotificationHistoryCard extends HTMLElement {
       const list = this._config[k];
       if (Array.isArray(list) && list.length) f[this._config[`${k}_mode`] === "exclude" ? `exclude_${k}` : k] = list;
     }
+    if (this._search) f.search = this._search;
     // Admins default to their own notifications; the card toggle switches to everyone's.
     if (this._hass?.user?.is_admin && !this._showAll) f.only_mine = true;
     return f;
@@ -489,6 +494,12 @@ class NotificationHistoryCard extends HTMLElement {
         :host { display: block; height: 100%; }
         ha-card { padding: 12px; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
         .header { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; flex: none; }
+        .searchbar { display: flex; align-items: center; gap: 8px; flex: none; margin-bottom: 12px; padding: 6px 12px;
+                     border-radius: 999px; border: 1px solid var(--divider-color); background: var(--secondary-background-color);
+                     color: var(--secondary-text-color); }
+        .searchbar ha-icon { --mdc-icon-size: 18px; flex: none; }
+        .searchbar input { flex: 1; min-width: 0; border: none; background: none; outline: none;
+                           color: var(--primary-text-color); font: inherit; font-size: 14px; }
         .title-card { font-size: 20px; font-weight: 500; padding: 4px 4px 12px; color: var(--primary-text-color); flex: 1; min-width: 0; }
         .toggle { flex: none; margin-bottom: 12px; font-weight: 500; font-size: 12px; padding: 4px 10px; }
         .toggle.on { border-color: var(--primary-color); }
@@ -545,6 +556,10 @@ class NotificationHistoryCard extends HTMLElement {
           ${this._config.delete !== false ? `<button class="btn toggle" data-toggle><ha-icon></ha-icon><span></span></button>` : ""}
           ${this._config.delete !== false ? `<button class="btn toggle clear" data-clear-visible><ha-icon icon="mdi:delete-sweep-outline"></ha-icon><span></span></button>` : ""}
         </div>
+        <div class="searchbar">
+          <ha-icon icon="mdi:magnify"></ha-icon>
+          <input type="search" data-search aria-label="">
+        </div>
         <div class="list"></div>
       </ha-card>`;
     this._list = this.shadowRoot.querySelector(".list");
@@ -565,6 +580,16 @@ class NotificationHistoryCard extends HTMLElement {
     });
     this._clearBtn = this.shadowRoot.querySelector("[data-clear-visible]");
     this._clearBtn?.addEventListener("click", () => this._clearVisible());
+    this._searchInput = this.shadowRoot.querySelector("[data-search]");
+    this._searchInput?.addEventListener("input", () => {
+      clearTimeout(this._searchTimer);
+      this._searchTimer = setTimeout(() => {
+        const q = this._searchInput.value.trim();
+        if (q === this._search) return;
+        this._search = q;
+        this._resubscribe();
+      }, 250);
+    });
     this._nodes = new Map(); // notification id -> its element
   }
 
@@ -696,6 +721,7 @@ class NotificationHistoryCard extends HTMLElement {
       this._clearBtn.style.display = (this._items || []).some((n) => !n.deleted_ts) ? "" : "none";
       this._clearBtn.querySelector("span").textContent = t.clear_visible;
     }
+    if (this._searchInput) this._searchInput.setAttribute("placeholder", t.search);
     const next = new Map();
     let nodes = [];
     if (this._error) {
