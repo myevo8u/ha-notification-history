@@ -13,6 +13,8 @@ const I18N = {
     all_targets: "All targets",
     all_channels: "All channels",
     all_statuses: "All statuses",
+    today: "Today",
+    yesterday: "Yesterday",
     open: "Open",
     clip: "Watch clip",
     play: "Play",
@@ -71,6 +73,8 @@ const I18N = {
     all_targets: "Toutes les cibles",
     all_channels: "Tous les canaux",
     all_statuses: "Tous les statuts",
+    today: "Aujourd'hui",
+    yesterday: "Hier",
     open: "Ouvrir",
     clip: "Voir le clip",
     play: "Écouter",
@@ -608,6 +612,7 @@ class NotificationHistoryCard extends HTMLElement {
         .list { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 0; overflow-y: auto;
                 overflow-anchor: none; position: relative; scrollbar-width: thin;${mh ? ` max-height: ${mh};` : ""} }
         .list > * { flex: none; }
+        .day { font-size: 12px; font-weight: 600; color: var(--secondary-text-color); padding: 6px 2px 0; }
         .item { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--divider-color);
                 display: flex; flex-direction: column; gap: 8px; }
         .item.dim { opacity: 0.6; }
@@ -811,6 +816,22 @@ class NotificationHistoryCard extends HTMLElement {
     return out;
   }
 
+  // Local calendar day of a timestamp: used to insert "Today" / "Yesterday" / date headings.
+  _dayKey(ts) {
+    const d = new Date(ts * 1000);
+    return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  }
+
+  _dayLabel(ts) {
+    const t = this._t;
+    const d = new Date(ts * 1000);
+    const startOf = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((startOf(new Date()) - startOf(d)) / 86400000);
+    if (diff === 0) return t.today;
+    if (diff === 1) return t.yesterday;
+    return d.toLocaleDateString(this._hass?.locale?.language || undefined, { weekday: "short", day: "numeric", month: "short" });
+  }
+
   _dates() {
     if (!this._list) return;
     this._list.querySelectorAll("[data-ts]").forEach((s) => (s.textContent = this._when(Number(s.dataset.ts))));
@@ -857,8 +878,14 @@ class NotificationHistoryCard extends HTMLElement {
         next.set(n.id, el);
         return el;
       };
+      let lastDay = null;
       for (const n of this._items) {
         if (childIds.has(n.id)) continue; // folded under the notification that replaced it
+        const day = this._dayKey(n.ts);
+        if (day !== lastDay) {
+          lastDay = day;
+          nodes.push(this._el(`<div class="day">${esc(this._dayLabel(n.ts))}</div>`));
+        }
         const kids = this._descendants(n.id, children);
         const expanded = kids.length > 0 && this._expanded.has(n.id);
         nodes.push(make(n, kids.length ? { stack: { count: kids.length, expanded } } : {}));

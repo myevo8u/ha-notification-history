@@ -107,7 +107,7 @@ The header has a toggle for **Show removed** (notifications cleared by Home Assi
 
 A **Replaced** badge is a button: it scrolls to and highlights the notification that replaced the old one. Replaced notifications are also grouped in a stack under the one that replaced them: collapsed by default with a stacked-card look, **N earlier versions** expands the older rows (indented) beneath it. A chain of replacements is folded under the latest one.
 
-The **Search** box filters the card live on title, message and target name (debounced, server-side so paging stays correct). The toolbar also has runtime dropdowns for **target**, **Android channel** and **status** (sent, replaced, removed, dismissed, button tapped), on top of the YAML filters. Choosing status "Removed by HA" shows those notifications even while the removed filter is hidden.
+The list is split by local calendar day with headings (**Today**, **Yesterday**, or the date). The **Search** box filters the card live on title, message and target name (debounced, server-side so paging stays correct). The toolbar also has runtime dropdowns for **target**, **Android channel** and **status** (sent, replaced, removed, dismissed, button tapped), on top of the YAML filters. Choosing status "Removed by HA" shows those notifications even while the removed filter is hidden.
 
 When `delete` is on, **Clear visible** soft-deletes every notification currently shown by the card: the active filters, the admin "only mine" toggle and the page limit decide what that is. Notifications filtered out or still behind "Show more" are left alone. They go to the deleted state (restorable with Undo or "Show deleted").
 
