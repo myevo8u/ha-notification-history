@@ -98,6 +98,7 @@ groups_mode: include        # include: only these; exclude: all except these
 show_group: false           # show the group next to the date
 frigate: true
 delete: true                # ✕ button and “Show deleted” toggle
+pin: true                   # pin button: pinned notifications are never folded or purged
 show_deleted: false         # start with deleted notifications shown
 show_removed: false         # start with “Removed by HA” notifications shown
 show_all: false             # admins: start with all users' notifications (off: only your own)
@@ -106,6 +107,8 @@ show_all: false             # admins: start with all users' notifications (off: 
 The header has a toggle for **Show removed** (notifications cleared by Home Assistant, `clear_notification`), hidden by default. Admins also get a **Show all users** toggle: admin cards start with only the notifications sent to your own targets and can switch to everyone's. Header toggle choices (deleted, removed, all users) are remembered per Home Assistant user in the browser.
 
 A **Replaced** badge is a button: it scrolls to and highlights the notification that replaced the old one. Replaced notifications are also grouped in a stack under the one that replaced them: collapsed by default with a stacked-card look, **N earlier versions** expands the older rows (indented) beneath it. A chain of replacements is folded under the latest one.
+
+Each notification has a **pin** button (config option `pin`, default on). Pinned notifications are never folded into a stack and are never removed by retention (age, deleted-days or `max_count`); unpin them to let normal retention apply again.
 
 The list is split by local calendar day with headings (**Today**, **Yesterday**, or the date). The **Search** box filters the card live on title, message and target name (debounced, server-side so paging stays correct). The toolbar also has runtime dropdowns for **target**, **Android channel** and **status** (sent, replaced, removed, dismissed, button tapped), on top of the YAML filters. Choosing status "Removed by HA" shows those notifications even while the removed filter is hidden.
 
@@ -143,7 +146,7 @@ The card fires `mobile_app_notification_action` with the button's `action` (and 
 ## Services and WebSocket API
 
 - `notification_history.clear` (optional `target`): deletes the history. Admin only.
-- WebSocket: `notification_history/list` (`limit`, `before_id`, `targets`, `devices`, `channels`, `groups`, `exclude_channels`, `exclude_groups`, `exclude_statuses`, `statuses`, `only_mine`, `search`), `notification_history/subscribe`, `notification_history/targets`, `notification_history/channels`, `notification_history/groups`, `notification_history/run_action`, `notification_history/delete` (`record_id`, `deleted: false` to restore; `list` takes `include_deleted`), `notification_history/delete_many` (`record_ids`, `deleted: false` to restore, returns the records that changed). Deleting is shared by every user and allowed to anyone who can see the notification. Non-admin users only get the notifications of their own devices; `only_mine` restricts an admin to their own devices too.
+- WebSocket: `notification_history/list` (`limit`, `before_id`, `targets`, `devices`, `channels`, `groups`, `exclude_channels`, `exclude_groups`, `exclude_statuses`, `statuses`, `only_mine`, `search`), `notification_history/subscribe`, `notification_history/targets`, `notification_history/channels`, `notification_history/groups`, `notification_history/run_action`, `notification_history/delete` (`record_id`, `deleted: false` to restore; `list` takes `include_deleted`), `notification_history/delete_many` (`record_ids`, `deleted: false` to restore, returns the records that changed), `notification_history/pin` (`record_id`, `pinned: false` to unpin). Deleting is shared by every user and allowed to anyone who can see the notification. Non-admin users only get the notifications of their own devices; `only_mine` restricts an admin to their own devices too.
 
 ## How it works (for the curious)
 

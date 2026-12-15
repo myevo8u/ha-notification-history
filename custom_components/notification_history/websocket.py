@@ -38,6 +38,7 @@ PUBLIC_FIELDS = (
     "action_ts",
     "deleted_ts",
     "replaced_by",
+    "pinned",
 )
 
 
@@ -105,6 +106,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_run_action)
     websocket_api.async_register_command(hass, ws_delete)
     websocket_api.async_register_command(hass, ws_delete_many)
+    websocket_api.async_register_command(hass, ws_pin)
 
 
 @websocket_api.websocket_command(
@@ -267,3 +269,22 @@ def ws_delete_many(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         if bool(record.get("deleted_ts")) != before:
             changed.append(_public(record))
     connection.send_result(msg["id"], {"records": changed})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/pin",
+        vol.Required("record_id"): str,
+        vol.Optional("pinned", default=True): bool,
+    }
+)
+@callback
+def ws_pin(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Pin (keep forever, never folded into a stack) or unpin a notification."""
+    manager = _manager(hass)
+    record = manager.store.get(msg["record_id"]) if manager else None
+    if record is None or not _visible(record, connection.user):
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Notification not found")
+        return
+    manager.set_pinned(record, msg["pinned"])
+    connection.send_result(msg["id"], {"record": _public(record)})

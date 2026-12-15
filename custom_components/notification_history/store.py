@@ -105,15 +105,21 @@ class HistoryStore:
     def purge(self, now: float | None = None) -> bool:
         """Drop records older than max_days, deleted ones past deleted_days, then the oldest beyond max_count.
 
-        deleted_days counts from the deletion, never less than DELETED_GRACE.
+        deleted_days counts from the deletion, never less than DELETED_GRACE. Pinned records are
+        never dropped, even past max_days or max_count.
         """
         now = now or time.time()
         cutoff = now - self.max_days * 86400
-        keep = [r for r in self.records if r["ts"] >= cutoff]
+        keep = [r for r in self.records if r.get("pinned") or r["ts"] >= cutoff]
         if self.deleted_days is not None:
             deleted_cutoff = now - max(self.deleted_days * 86400, DELETED_GRACE)
-            keep = [r for r in keep if not r.get("deleted_ts") or r["deleted_ts"] >= deleted_cutoff]
-        keep = keep[-self.max_count :] if self.max_count > 0 else []
+            keep = [r for r in keep if r.get("pinned") or not r.get("deleted_ts") or r["deleted_ts"] >= deleted_cutoff]
+        if self.max_count > 0:
+            pinned = [r for r in keep if r.get("pinned")]
+            unpinned = [r for r in keep if not r.get("pinned")]
+            keep = sorted(pinned + unpinned[-self.max_count :], key=lambda r: r["ts"])
+        else:
+            keep = [r for r in keep if r.get("pinned")]
         if len(keep) == len(self.records):
             return False
         self.records = keep

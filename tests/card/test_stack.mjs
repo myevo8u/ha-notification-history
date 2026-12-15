@@ -36,6 +36,20 @@ assert.deepEqual(card._descendants("d", children), []);
 // A missing parent leaves the child as a top-level entry.
 const orphan = card._stackMap([a, b]);
 assert.equal(orphan.childIds.has("b"), false);
+// A pinned notification is never folded into a stack.
+const pinned = rec("p", 1, { status: "replaced", replaced_by: "b", pinned: true });
+const pm = card._stackMap([d, c, b, a, pinned]);
+assert.equal(pm.childIds.has("p"), false);
+assert.equal(pm.childIds.has("a"), true);
+// Day headings: today and the date of an older notification.
+assert.equal(card._dayLabel(Date.now() / 1000), "Today");
+assert.ok(card._dayLabel(0).length > 0);
+// Pin button toggles between pin and unpin.
+assert.match(card._itemHtml(rec("p", 1, { message: "m", pinned: true }), []), /data-pin="unpin"/);
+assert.match(card._itemHtml(rec("p", 1, { message: "m" }), []), /data-pin="pin"/);
+card._config.pin = false;
+assert.doesNotMatch(card._itemHtml(rec("p", 1, { message: "m" }), []), /data-pin/);
+card._config.pin = true;
 
 // Stack button and stacked look on a collapsed parent; children are indented.
 const html = card._itemHtml(c, [], { stack: { count: 2, expanded: false } });

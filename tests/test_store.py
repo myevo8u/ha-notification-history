@@ -1,7 +1,7 @@
 """HistoryStore: replacement by tag, de-duplication, purge."""
-from homeassistant.core import HomeAssistant
 
 from custom_components.notification_history.store import HistoryStore
+from homeassistant.core import HomeAssistant
 
 
 def rec(i, ts, target="notify.a", tag=None):
@@ -71,3 +71,13 @@ async def test_deleted_days_zero_keeps_a_grace_delay(hass: HomeAssistant) -> Non
     store.add({**rec(2, now - 100), "deleted_ts": now - 601})
     assert store.purge(now) is True
     assert [r["id"] for r in store.records] == ["c1:notify.a"]
+
+
+async def test_pinned_never_purged(hass: HomeAssistant) -> None:
+    store = HistoryStore(hass, 1, 1)
+    now = 1_000_000.0
+    store.add({**rec(1, now - 10 * 86400), "pinned": True})
+    store.add(rec(2, now - 30))
+    store.add(rec(3, now - 20))
+    assert store.purge(now) is True
+    assert [r["id"] for r in store.records] == ["c1:notify.a", "c3:notify.a"]

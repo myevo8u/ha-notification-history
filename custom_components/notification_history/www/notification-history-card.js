@@ -29,6 +29,8 @@ const I18N = {
     status: { sent: "Sent", replaced: "Replaced", removed: "Removed by HA", cleared: "Dismissed", action: (t) => `Button: ${t}`, tapped: "Button tapped" },
     persistent: "Persistent notification",
     delete: "Delete",
+    pin: "Pin (keep forever)",
+    unpin: "Unpin",
     restore: "Restore",
     deleted: "Deleted",
     deleted_ok: "Notification deleted",
@@ -61,6 +63,7 @@ const I18N = {
     f_show_group: "Show the group",
     f_frigate: "“Watch clip” button for Frigate snapshots",
     f_delete: "Delete button (the notification stays in the history, see “Show deleted”)",
+    f_pin: "Pin button (pinned notifications are never folded into a stack or purged)",
     f_show_deleted: "Show deleted notifications by default",
     f_show_removed: "Show notifications removed by Home Assistant by default",
     f_show_all: "Admins: show notifications for all users by default",
@@ -89,6 +92,8 @@ const I18N = {
     status: { sent: "Envoyée", replaced: "Remplacée", removed: "Retirée par HA", cleared: "Effacée", action: (t) => `Bouton : ${t}`, tapped: "Bouton appuyé" },
     persistent: "Notification persistante",
     delete: "Supprimer",
+    pin: "Épingler (garder pour toujours)",
+    unpin: "Détacher",
     restore: "Restaurer",
     deleted: "Supprimée",
     deleted_ok: "Notification supprimée",
@@ -121,6 +126,7 @@ const I18N = {
     f_show_group: "Afficher le groupe",
     f_frigate: "Bouton « Voir le clip » pour les images Frigate",
     f_delete: "Bouton Supprimer (la notification reste dans l'historique, voir « Afficher les supprimées »)",
+    f_pin: "Bouton Épingler (les notifications épinglées ne sont jamais repliées dans une pile ni purgées)",
     f_show_deleted: "Afficher les notifications supprimées par défaut",
     f_show_removed: "Afficher les notifications retirées par Home Assistant par défaut",
     f_show_all: "Admins : afficher les notifications de tous les utilisateurs par défaut",
@@ -175,6 +181,7 @@ class NotificationHistoryCard extends HTMLElement {
         { name: "show_group", selector: { boolean: {} } },
         { name: "frigate", selector: { boolean: {} } },
         { name: "delete", selector: { boolean: {} } },
+        { name: "pin", selector: { boolean: {} } },
         { name: "show_deleted", selector: { boolean: {} } },
         { name: "show_removed", selector: { boolean: {} } },
         { name: "show_all", selector: { boolean: {} } },
@@ -188,7 +195,7 @@ class NotificationHistoryCard extends HTMLElement {
   }
 
   setConfig(config) {
-    this._config = { limit: 15, show_target: true, frigate: true, delete: true, ...config };
+    this._config = { limit: 15, show_target: true, frigate: true, delete: true, pin: true, ...config };
     this._showDeleted = !!this._config.show_deleted; // switched from the card, not saved
     this._showRemoved = !!this._config.show_removed; // switched from the card, not saved
     this._showAll = !!this._config.show_all; // admins only; switched from the card, not saved
@@ -609,6 +616,7 @@ class NotificationHistoryCard extends HTMLElement {
                 color: var(--secondary-text-color); }
         .icon:hover { background: var(--secondary-background-color); }
         .icon ha-icon { --mdc-icon-size: 18px; color: inherit; }
+        .icon.pinned { color: var(--primary-color); }
         .list { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 0; overflow-y: auto;
                 overflow-anchor: none; position: relative; scrollbar-width: thin;${mh ? ` max-height: ${mh};` : ""} }
         .list > * { flex: none; }
@@ -732,6 +740,7 @@ class NotificationHistoryCard extends HTMLElement {
       .map((b, i) => `<button class="btn" data-b="${i}"><ha-icon icon="${b.icon}"></ha-icon>${esc(b.label)}</button>`)
       .join("");
     const del = this._config.delete !== false;
+    const pin = this._config.pin !== false;
     const dim = n.deleted_ts || n.status === "replaced" || n.status === "removed";
     const repl = n.status === "replaced" && n.replaced_by;
     const stack = opts.stack;
@@ -747,6 +756,7 @@ class NotificationHistoryCard extends HTMLElement {
                 ? `<button class="status" data-repl="${esc(n.replaced_by)}" title="${esc(this._t.replaced_by)}" aria-label="${esc(this._t.replaced_by)}">${esc(status)}</button>`
                 : `<span class="status">${esc(status)}</span>`) : ""}
               ${n.deleted_ts ? `<span class="status">${esc(this._t.deleted)}</span>` : ""}
+              ${pin ? `<button class="icon${n.pinned ? " pinned" : ""}" data-pin="${n.pinned ? "unpin" : "pin"}" title="${esc(n.pinned ? this._t.unpin : this._t.pin)}" aria-label="${esc(n.pinned ? this._t.unpin : this._t.pin)}"><ha-icon icon="${n.pinned ? "mdi:pin" : "mdi:pin-outline"}"></ha-icon></button>` : ""}
               ${del ? `<button class="icon" data-del="${n.deleted_ts ? "restore" : "delete"}" title="${esc(n.deleted_ts ? this._t.restore : this._t.delete)}" aria-label="${esc(n.deleted_ts ? this._t.restore : this._t.delete)}"><ha-icon icon="${n.deleted_ts ? "mdi:restore" : "mdi:close"}"></ha-icon></button>` : ""}
             </div>
             ${n.title && n.message ? `<div class="msg">${this._linkify(n.message)}</div>` : ""}
@@ -768,6 +778,9 @@ class NotificationHistoryCard extends HTMLElement {
     el.querySelectorAll("button[data-b]").forEach((b) => b.addEventListener("click", () => this._run(btns[Number(b.dataset.b)])));
     el.querySelectorAll("button[data-del]").forEach((b) =>
       b.addEventListener("click", () => this._delete(el._id, b.dataset.del === "delete"))
+    );
+    el.querySelectorAll("button[data-pin]").forEach((b) =>
+      b.addEventListener("click", () => this._pin(el._id, b.dataset.pin === "pin"))
     );
     el.querySelectorAll("button[data-repl]").forEach((b) =>
       b.addEventListener("click", () => this._highlight(b.dataset.repl))
@@ -798,7 +811,7 @@ class NotificationHistoryCard extends HTMLElement {
     const childIds = new Set();
     for (const n of items) {
       const p = n.replaced_by;
-      if (!p || p === n.id || !byId.has(p)) continue;
+      if (!p || p === n.id || !byId.has(p) || n.pinned) continue;
       if (!children.has(p)) children.set(p, []);
       children.get(p).push(n);
       childIds.add(n.id);
@@ -971,6 +984,16 @@ class NotificationHistoryCard extends HTMLElement {
     try {
       const res = await this._hass.callWS({ type: "notification_history/delete_many", record_ids: ids, deleted });
       for (const r of res.records || []) this._onEvent({ record: r });
+    } catch (e) {
+      this._toast(this._t.run_ko(e.message || e));
+    }
+  }
+
+  // Pin / unpin: pinned notifications are never folded into a stack and never purged.
+  async _pin(id, pinned) {
+    try {
+      const res = await this._hass.callWS({ type: "notification_history/pin", record_id: id, pinned });
+      this._onEvent({ record: res.record });
     } catch (e) {
       this._toast(this._t.run_ko(e.message || e));
     }

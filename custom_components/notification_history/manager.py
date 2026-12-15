@@ -1,10 +1,11 @@
 """Listen to notify calls and Companion app events, keep the history up to date."""
+
 from __future__ import annotations
 
-from collections.abc import Callable
-from datetime import timedelta
 import logging
 import time
+from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.persistent_notification import (
@@ -122,13 +123,13 @@ class HistoryManager:
         before = len(self.store.records)
         for ts, context_id, user_id, data in rows:
             self._ingest(
-                    data.get("service", ""),
-                    data.get("service_data") or {},
-                    ts,
-                    context_id or f"past-{ts}",
-                    user_id,
-                    index,
-                    live=False,
+                data.get("service", ""),
+                data.get("service_data") or {},
+                ts,
+                context_id or f"past-{ts}",
+                user_id,
+                index,
+                live=False,
             )
         added = len(self.store.records) - before
         self.store.backfilled = True
@@ -360,6 +361,17 @@ class HistoryManager:
             self._schedule_purge_deleted()
         else:
             record.pop("deleted_ts", None)
+        self.store.schedule_save()
+        async_dispatcher_send(self.hass, SIGNAL_UPDATED, record)
+
+    def set_pinned(self, record: dict[str, Any], pinned: bool) -> None:
+        """Pin (never folded into a stack or purged) or unpin a notification."""
+        if bool(record.get("pinned")) == pinned:
+            return
+        if pinned:
+            record["pinned"] = True
+        else:
+            record.pop("pinned", None)
         self.store.schedule_save()
         async_dispatcher_send(self.hass, SIGNAL_UPDATED, record)
 
