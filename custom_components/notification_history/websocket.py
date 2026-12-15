@@ -72,6 +72,8 @@ def _matches(record: dict[str, Any], msg: dict[str, Any]) -> bool:
         return False
     if (exclude_statuses := msg.get("exclude_statuses")) and record.get("status") in exclude_statuses:
         return False
+    if (statuses := msg.get("statuses")) and record.get("status") not in statuses:
+        return False
     if search := msg.get("search"):
         needle = search.casefold()
         if not any(needle in (record.get(k) or "").casefold() for k in ("title", "message", "target_name")):
@@ -87,6 +89,7 @@ FILTERS = {
     vol.Optional("exclude_channels"): [str],
     vol.Optional("exclude_groups"): [str],
     vol.Optional("exclude_statuses"): [str],
+    vol.Optional("statuses"): [str],
     vol.Optional("only_mine"): bool,
     vol.Optional("search"): str,
 }

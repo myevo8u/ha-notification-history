@@ -107,7 +107,7 @@ The header has a toggle for **Show removed** (notifications cleared by Home Assi
 
 A **Replaced** badge is a button: it scrolls to and highlights the notification that replaced the old one. Replaced notifications are also grouped in a stack under the one that replaced them: collapsed by default with a stacked-card look, **N earlier versions** expands the older rows (indented) beneath it. A chain of replacements is folded under the latest one.
 
-The **Search** box filters the card live on title, message and target name (debounced, server-side so paging stays correct).
+The **Search** box filters the card live on title, message and target name (debounced, server-side so paging stays correct). The toolbar also has runtime dropdowns for **target**, **Android channel** and **status** (sent, replaced, removed, dismissed, button tapped), on top of the YAML filters. Choosing status "Removed by HA" shows those notifications even while the removed filter is hidden.
 
 When `delete` is on, **Clear visible** soft-deletes every notification currently shown by the card: the active filters, the admin "only mine" toggle and the page limit decide what that is. Notifications filtered out or still behind "Show more" are left alone. They go to the deleted state (restorable with Undo or "Show deleted").
 
@@ -143,7 +143,7 @@ The card fires `mobile_app_notification_action` with the button's `action` (and 
 ## Services and WebSocket API
 
 - `notification_history.clear` (optional `target`): deletes the history. Admin only.
-- WebSocket: `notification_history/list` (`limit`, `before_id`, `targets`, `devices`, `channels`, `groups`, `exclude_channels`, `exclude_groups`, `exclude_statuses`, `only_mine`, `search`), `notification_history/subscribe`, `notification_history/targets`, `notification_history/channels`, `notification_history/groups`, `notification_history/run_action`, `notification_history/delete` (`record_id`, `deleted: false` to restore; `list` takes `include_deleted`), `notification_history/delete_many` (`record_ids`, `deleted: false` to restore, returns the records that changed). Deleting is shared by every user and allowed to anyone who can see the notification. Non-admin users only get the notifications of their own devices; `only_mine` restricts an admin to their own devices too.
+- WebSocket: `notification_history/list` (`limit`, `before_id`, `targets`, `devices`, `channels`, `groups`, `exclude_channels`, `exclude_groups`, `exclude_statuses`, `statuses`, `only_mine`, `search`), `notification_history/subscribe`, `notification_history/targets`, `notification_history/channels`, `notification_history/groups`, `notification_history/run_action`, `notification_history/delete` (`record_id`, `deleted: false` to restore; `list` takes `include_deleted`), `notification_history/delete_many` (`record_ids`, `deleted: false` to restore, returns the records that changed). Deleting is shared by every user and allowed to anyone who can see the notification. Non-admin users only get the notifications of their own devices; `only_mine` restricts an admin to their own devices too.
 
 ## How it works (for the curious)
 

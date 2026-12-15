@@ -10,6 +10,9 @@ const I18N = {
     not_loaded: "The Notification History integration is not set up.",
     more: "Show more",
     search: "Search notifications",
+    all_targets: "All targets",
+    all_channels: "All channels",
+    all_statuses: "All statuses",
     open: "Open",
     clip: "Watch clip",
     play: "Play",
@@ -21,7 +24,7 @@ const I18N = {
     min: (n) => `${n} min ago`,
     hour: (n) => `${n} h ago`,
     day: (n) => `${n} d ago`,
-    status: { replaced: "Replaced", removed: "Removed by HA", cleared: "Dismissed", action: (t) => `Button: ${t}` },
+    status: { sent: "Sent", replaced: "Replaced", removed: "Removed by HA", cleared: "Dismissed", action: (t) => `Button: ${t}`, tapped: "Button tapped" },
     persistent: "Persistent notification",
     delete: "Delete",
     restore: "Restore",
@@ -65,6 +68,9 @@ const I18N = {
     not_loaded: "L'intégration Notification History n'est pas configurée.",
     more: "Voir plus",
     search: "Rechercher dans les notifications",
+    all_targets: "Toutes les cibles",
+    all_channels: "Tous les canaux",
+    all_statuses: "Tous les statuts",
     open: "Ouvrir",
     clip: "Voir le clip",
     play: "Écouter",
@@ -76,7 +82,7 @@ const I18N = {
     min: (n) => `il y a ${n} min`,
     hour: (n) => `il y a ${n} h`,
     day: (n) => `il y a ${n} j`,
-    status: { replaced: "Remplacée", removed: "Retirée par HA", cleared: "Effacée", action: (t) => `Bouton : ${t}` },
+    status: { sent: "Envoyée", replaced: "Remplacée", removed: "Retirée par HA", cleared: "Effacée", action: (t) => `Bouton : ${t}`, tapped: "Bouton appuyé" },
     persistent: "Notification persistante",
     delete: "Supprimer",
     restore: "Restaurer",
@@ -184,6 +190,9 @@ class NotificationHistoryCard extends HTMLElement {
     this._showAll = !!this._config.show_all; // admins only; switched from the card, not saved
     this._expanded = new Set(); // stack parents whose earlier versions are shown
     this._search = ""; // runtime search, not saved
+    this._targetFilter = "";
+    this._channelFilter = "";
+    this._statusFilter = "";
     this._items = null;
     this._more = false;
     this._list = null; // the shell (title, styles) depends on the config: built again
@@ -196,6 +205,7 @@ class NotificationHistoryCard extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    if (first) this._loadOptions();
     if (first || hass.connection !== this._conn) this._resubscribe();
   }
 
@@ -243,6 +253,9 @@ class NotificationHistoryCard extends HTMLElement {
       const list = this._config[k];
       if (Array.isArray(list) && list.length) f[this._config[`${k}_mode`] === "exclude" ? `exclude_${k}` : k] = list;
     }
+    if (this._targetFilter) f.targets = [this._targetFilter];
+    if (this._channelFilter) f.channels = [this._channelFilter];
+    if (this._statusFilter) f.statuses = [this._statusFilter];
     if (this._search) f.search = this._search;
     // Admins default to their own notifications; the card toggle switches to everyone's.
     if (this._hass?.user?.is_admin && !this._showAll) f.only_mine = true;
@@ -254,7 +267,7 @@ class NotificationHistoryCard extends HTMLElement {
   // subscription still sends the update so the card can take a newly removed notification out.
   _listFilters() {
     const f = this._filters();
-    if (!this._showRemoved) f.exclude_statuses = ["removed"];
+    if (!this._showRemoved && this._statusFilter !== "removed") f.exclude_statuses = ["removed"];
     return f;
   }
 
@@ -278,6 +291,45 @@ class NotificationHistoryCard extends HTMLElement {
       this._error = e;
       this._render();
     });
+  }
+
+  // Targets and channels for the filter dropdowns (same commands as the card editor).
+  async _loadOptions() {
+    if (this._optionsLoaded || !this._hass) return;
+    this._optionsLoaded = true;
+    try {
+      const [t, c] = await Promise.all([
+        this._hass.callWS({ type: "notification_history/targets" }),
+        this._hass.callWS({ type: "notification_history/channels" }),
+      ]);
+      this._targetOptions = t.targets || [];
+      this._channelOptions = c.channels || [];
+      this._fillSelects();
+    } catch (e) {
+      this._optionsLoaded = false;
+    }
+  }
+
+  _fillSelects() {
+    if (!this._list) return;
+    const t = this._t;
+    const set = (sel, current, options) => {
+      if (!sel) return;
+      sel.innerHTML = options
+        .map(([v, label]) => `<option value="${esc(v)}"${v === current ? " selected" : ""}>${esc(label)}</option>`)
+        .join("");
+      if (options[0]) sel.setAttribute("aria-label", options[0][1]);
+    };
+    set(this._targetSel, this._targetFilter, [["", t.all_targets], ...(this._targetOptions || []).map((o) => [o.target, o.name || o.target])]);
+    set(this._channelSel, this._channelFilter, [["", t.all_channels], ...(this._channelOptions || []).map((c) => [c, c])]);
+    set(this._statusSel, this._statusFilter, [
+      ["", t.all_statuses],
+      ["sent", t.status.sent],
+      ["replaced", t.status.replaced],
+      ["removed", t.status.removed],
+      ["cleared", t.status.cleared],
+      ["action", t.status.tapped],
+    ]);
   }
 
   async _load(beforeId) {
@@ -494,9 +546,13 @@ class NotificationHistoryCard extends HTMLElement {
         :host { display: block; height: 100%; }
         ha-card { padding: 12px; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
         .header { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; flex: none; }
-        .searchbar { display: flex; align-items: center; gap: 8px; flex: none; margin-bottom: 12px; padding: 6px 12px;
+        .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; margin-bottom: 12px; }
+        .searchbar { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; margin-bottom: 0; padding: 6px 12px;
                      border-radius: 999px; border: 1px solid var(--divider-color); background: var(--secondary-background-color);
                      color: var(--secondary-text-color); }
+        .toolbar select { max-width: 190px; border-radius: 999px; border: 1px solid var(--divider-color);
+                          background: var(--secondary-background-color); color: var(--primary-text-color);
+                          font: inherit; font-size: 12px; padding: 6px 10px; }
         .searchbar ha-icon { --mdc-icon-size: 18px; flex: none; }
         .searchbar input { flex: 1; min-width: 0; border: none; background: none; outline: none;
                            color: var(--primary-text-color); font: inherit; font-size: 14px; }
@@ -556,9 +612,14 @@ class NotificationHistoryCard extends HTMLElement {
           ${this._config.delete !== false ? `<button class="btn toggle" data-toggle><ha-icon></ha-icon><span></span></button>` : ""}
           ${this._config.delete !== false ? `<button class="btn toggle clear" data-clear-visible><ha-icon icon="mdi:delete-sweep-outline"></ha-icon><span></span></button>` : ""}
         </div>
-        <div class="searchbar">
-          <ha-icon icon="mdi:magnify"></ha-icon>
-          <input type="search" data-search aria-label="">
+        <div class="toolbar">
+          <div class="searchbar">
+            <ha-icon icon="mdi:magnify"></ha-icon>
+            <input type="search" data-search aria-label="">
+          </div>
+          <select data-f-target aria-label=""></select>
+          <select data-f-channel aria-label=""></select>
+          <select data-f-status aria-label=""></select>
         </div>
         <div class="list"></div>
       </ha-card>`;
@@ -590,6 +651,22 @@ class NotificationHistoryCard extends HTMLElement {
         this._resubscribe();
       }, 250);
     });
+    this._targetSel = this.shadowRoot.querySelector("[data-f-target]");
+    this._channelSel = this.shadowRoot.querySelector("[data-f-channel]");
+    this._statusSel = this.shadowRoot.querySelector("[data-f-status]");
+    this._targetSel?.addEventListener("change", () => {
+      this._targetFilter = this._targetSel.value;
+      this._resubscribe();
+    });
+    this._channelSel?.addEventListener("change", () => {
+      this._channelFilter = this._channelSel.value;
+      this._resubscribe();
+    });
+    this._statusSel?.addEventListener("change", () => {
+      this._statusFilter = this._statusSel.value;
+      this._resubscribe();
+    });
+    this._fillSelects();
     this._nodes = new Map(); // notification id -> its element
   }
 
