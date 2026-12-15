@@ -27,7 +27,7 @@ async def test_yaml_mode_without_the_card_warns(hass: HomeAssistant, caplog: pyt
     "url",
     [
         "/notification_history/notification-history-card.js",
-        "/notification_history/notification-history-card.js?v=0.8.0",
+        "/notification_history/notification-history-card.js?v=0.9.0",
     ],
 )
 async def test_yaml_mode_with_the_card_is_quiet(
