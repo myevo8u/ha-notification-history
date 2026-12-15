@@ -1,11 +1,11 @@
 """WebSocket commands used by the card."""
+
 from __future__ import annotations
 
 import time
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -17,8 +17,26 @@ MAX_LIMIT = 200
 
 # What the card needs; internal fields (context, sender…) stay on the server.
 PUBLIC_FIELDS = (
-    "id", "ts", "target", "target_name", "device_id", "title", "message", "image", "video", "audio",
-    "link", "actions", "tag", "group", "channel", "camera", "status", "action_title", "action_ts", "deleted_ts",
+    "id",
+    "ts",
+    "target",
+    "target_name",
+    "device_id",
+    "title",
+    "message",
+    "image",
+    "video",
+    "audio",
+    "link",
+    "actions",
+    "tag",
+    "group",
+    "channel",
+    "camera",
+    "status",
+    "action_title",
+    "action_ts",
+    "deleted_ts",
 )
 
 
@@ -49,6 +67,8 @@ def _matches(record: dict[str, Any], msg: dict[str, Any]) -> bool:
         return False
     if record.get("group") and record["group"] in msg.get("exclude_groups", ()):
         return False
+    if (exclude_statuses := msg.get("exclude_statuses")) and record.get("status") in exclude_statuses:
+        return False
     if search := msg.get("search"):
         needle = search.casefold()
         if not any(needle in (record.get(k) or "").casefold() for k in ("title", "message", "target_name")):
@@ -63,6 +83,7 @@ FILTERS = {
     vol.Optional("groups"): [str],
     vol.Optional("exclude_channels"): [str],
     vol.Optional("exclude_groups"): [str],
+    vol.Optional("exclude_statuses"): [str],
     vol.Optional("search"): str,
 }
 

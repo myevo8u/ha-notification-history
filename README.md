@@ -99,7 +99,10 @@ show_group: false           # show the group next to the date
 frigate: true
 delete: true                # ✕ button and “Show deleted” toggle
 show_deleted: false         # start with deleted notifications shown
+show_removed: false         # start with “Removed by HA” notifications shown
 ```
+
+The header has a toggle for **Show removed** (notifications cleared by Home Assistant, `clear_notification`), hidden by default.
 
 Without `max_height`, the card grows with “Show more”. In a sections view, you can also resize the card instead: with a fixed number of rows, the list scrolls inside it. The scroll position is kept when new notifications arrive or more are loaded.
 
@@ -133,7 +136,7 @@ The card fires `mobile_app_notification_action` with the button's `action` (and 
 ## Services and WebSocket API
 
 - `notification_history.clear` (optional `target`): deletes the history. Admin only.
-- WebSocket: `notification_history/list` (`limit`, `before_id`, `targets`, `devices`, `channels`, `groups`, `exclude_channels`, `exclude_groups`, `search`), `notification_history/subscribe`, `notification_history/targets`, `notification_history/channels`, `notification_history/groups`, `notification_history/run_action`, `notification_history/delete` (`record_id`, `deleted: false` to restore; `list` takes `include_deleted`). Deleting is shared by every user and allowed to anyone who can see the notification. Non-admin users only get the notifications of their own devices.
+- WebSocket: `notification_history/list` (`limit`, `before_id`, `targets`, `devices`, `channels`, `groups`, `exclude_channels`, `exclude_groups`, `exclude_statuses`, `search`), `notification_history/subscribe`, `notification_history/targets`, `notification_history/channels`, `notification_history/groups`, `notification_history/run_action`, `notification_history/delete` (`record_id`, `deleted: false` to restore; `list` takes `include_deleted`). Deleting is shared by every user and allowed to anyone who can see the notification. Non-admin users only get the notifications of their own devices.
 
 ## How it works (for the curious)
 
