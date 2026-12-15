@@ -38,6 +38,8 @@ const I18N = {
     only_mine: "Only mine",
     replaced_by: "Show the notification that replaced this one",
     replacement_missing: "The replacing notification is not in the current list.",
+    stack_show: (n) => `${n} earlier version${n === 1 ? "" : "s"}`,
+    stack_hide: "Hide earlier versions",
     f_title: "Title",
     f_limit: "Notifications shown before “Show more”",
     f_max_height: "Maximum height (px, empty: no limit, then scroll)",
@@ -90,6 +92,8 @@ const I18N = {
     only_mine: "Seulement les miennes",
     replaced_by: "Afficher la notification qui a remplacé celle-ci",
     replacement_missing: "La notification qui l'a remplacée n'est pas dans la liste actuelle.",
+    stack_show: (n) => `${n} version${n > 1 ? "s" : ""} précédente${n > 1 ? "s" : ""}`,
+    stack_hide: "Masquer les versions précédentes",
     f_title: "Titre",
     f_limit: "Notifications affichées avant « Voir plus »",
     f_max_height: "Hauteur maximale (px, vide : sans limite, puis défilement)",
@@ -176,6 +180,7 @@ class NotificationHistoryCard extends HTMLElement {
     this._showDeleted = !!this._config.show_deleted; // switched from the card, not saved
     this._showRemoved = !!this._config.show_removed; // switched from the card, not saved
     this._showAll = !!this._config.show_all; // admins only; switched from the card, not saved
+    this._expanded = new Set(); // stack parents whose earlier versions are shown
     this._items = null;
     this._more = false;
     this._list = null; // the shell (title, styles) depends on the config: built again
@@ -500,6 +505,11 @@ class NotificationHistoryCard extends HTMLElement {
         .item { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--divider-color);
                 display: flex; flex-direction: column; gap: 8px; }
         .item.dim { opacity: 0.6; }
+        .item.has-stack { margin-bottom: 12px;
+                   box-shadow: 0 4px 0 -1px var(--card-background-color), 0 5px 0 0 var(--divider-color),
+                               0 8px 0 -1px var(--card-background-color), 0 9px 0 0 var(--divider-color); }
+        .item.child { margin-left: 22px; border-left: 3px solid var(--primary-color); }
+        .stack-btn { align-self: flex-start; margin-top: -2px; }
         .item.hl { opacity: 1; border-color: var(--primary-color); box-shadow: 0 0 0 2px var(--primary-color);
                    transition: box-shadow 0.3s, border-color 0.3s; }
         .head { display: flex; align-items: center; gap: 12px; }
@@ -565,7 +575,7 @@ class NotificationHistoryCard extends HTMLElement {
   }
 
   // The HTML of a notification, without its relative date (filled in by _dates()).
-  _itemHtml(n, btns) {
+  _itemHtml(n, btns, opts = {}) {
     const status = this._status(n);
     const head = n.title || n.message || "";
     const img = this._src(this._local(n.image));
@@ -575,7 +585,9 @@ class NotificationHistoryCard extends HTMLElement {
     const del = this._config.delete !== false;
     const dim = n.deleted_ts || n.status === "replaced" || n.status === "removed";
     const repl = n.status === "replaced" && n.replaced_by;
-    return `<div class="item${dim ? " dim" : ""}">
+    const stack = opts.stack;
+    const cls = `item${dim ? " dim" : ""}${opts.child ? " child" : ""}${stack && !stack.expanded ? " has-stack" : ""}`;
+    return `<div class="${cls}">
             <div class="head">
               <ha-icon icon="${this._icon(n)}"></ha-icon>
               <div class="txt">
@@ -591,6 +603,7 @@ class NotificationHistoryCard extends HTMLElement {
             ${n.title && n.message ? `<div class="msg">${this._linkify(n.message)}</div>` : ""}
             ${img ? `<img class="img" loading="lazy" src="${esc(img)}" alt="">` : ""}
             ${buttons ? `<div class="btns">${buttons}</div>` : ""}
+            ${stack ? `<button class="btn stack-btn" data-stack="${esc(n.id)}"><ha-icon icon="${stack.expanded ? "mdi:chevron-up" : "mdi:layers-triple-outline"}"></ha-icon>${esc(stack.expanded ? this._t.stack_hide : this._t.stack_show(stack.count))}</button>` : ""}
           </div>`;
   }
 
@@ -610,6 +623,14 @@ class NotificationHistoryCard extends HTMLElement {
     el.querySelectorAll("button[data-repl]").forEach((b) =>
       b.addEventListener("click", () => this._highlight(b.dataset.repl))
     );
+    el.querySelectorAll("button[data-stack]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const id = b.dataset.stack;
+        if (this._expanded.has(id)) this._expanded.delete(id);
+        else this._expanded.add(id);
+        this._render();
+      })
+    );
     // Same handling as the link buttons (same-origin paths open in HA, not a new tab).
     el.querySelectorAll("a[data-l]").forEach((a) =>
       a.addEventListener("click", (e) => {
@@ -618,6 +639,32 @@ class NotificationHistoryCard extends HTMLElement {
       })
     );
     return el;
+  }
+
+  // Group replaced notifications under the notification that replaced them. A parent can itself
+  // have been replaced (same tag chain): _descendants() walks the whole chain, newest first.
+  _stackMap(items) {
+    const byId = new Map(items.map((n) => [n.id, n]));
+    const children = new Map();
+    const childIds = new Set();
+    for (const n of items) {
+      const p = n.replaced_by;
+      if (!p || p === n.id || !byId.has(p)) continue;
+      if (!children.has(p)) children.set(p, []);
+      children.get(p).push(n);
+      childIds.add(n.id);
+    }
+    return { children, childIds };
+  }
+
+  _descendants(id, children, out = [], seen = new Set()) {
+    for (const c of children.get(id) || []) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      out.push(c);
+      this._descendants(c.id, children, out, seen);
+    }
+    return out;
   }
 
   _dates() {
@@ -656,14 +703,22 @@ class NotificationHistoryCard extends HTMLElement {
     } else if (this._items && !this._items.length) {
       nodes = [this._el(`<div class="empty">${t.empty}</div>`)];
     } else if (this._items) {
-      nodes = this._items.map((n) => {
+      const { children, childIds } = this._stackMap(this._items);
+      const make = (n, opts) => {
         const btns = this._buttons(n);
-        const html = this._itemHtml(n, btns);
+        const html = this._itemHtml(n, btns, opts);
         let el = this._nodes.get(n.id);
         if (!el || el._html !== html) el = this._item(n.id, html, btns);
         next.set(n.id, el);
         return el;
-      });
+      };
+      for (const n of this._items) {
+        if (childIds.has(n.id)) continue; // folded under the notification that replaced it
+        const kids = this._descendants(n.id, children);
+        const expanded = kids.length > 0 && this._expanded.has(n.id);
+        nodes.push(make(n, kids.length ? { stack: { count: kids.length, expanded } } : {}));
+        if (expanded) for (const c of kids) nodes.push(make(c, { child: true }));
+      }
       if (this._more) {
         const more = this._el(`<button class="btn more" data-more>${esc(t.more)}</button>`);
         more.addEventListener("click", () => this._load(this._items[this._items.length - 1].id));

@@ -105,7 +105,7 @@ show_all: false             # admins: start with all users' notifications (off: 
 
 The header has a toggle for **Show removed** (notifications cleared by Home Assistant, `clear_notification`), hidden by default. Admins also get a **Show all users** toggle: admin cards start with only the notifications sent to your own targets and can switch to everyone's.
 
-A **Replaced** badge is a button: it scrolls to and highlights the notification that replaced the old one.
+A **Replaced** badge is a button: it scrolls to and highlights the notification that replaced the old one. Replaced notifications are also grouped in a stack under the one that replaced them: collapsed by default with a stacked-card look, **N earlier versions** expands the older rows (indented) beneath it. A chain of replacements is folded under the latest one.
 
 When `delete` is on, **Clear visible** soft-deletes every notification currently shown by the card: the active filters, the admin "only mine" toggle and the page limit decide what that is. Notifications filtered out or still behind "Show more" are left alone. They go to the deleted state (restorable with Undo or "Show deleted").
 
