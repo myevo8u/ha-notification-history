@@ -104,6 +104,8 @@ show_removed: false         # start with “Removed by HA” notifications shown
 
 The header has a toggle for **Show removed** (notifications cleared by Home Assistant, `clear_notification`), hidden by default.
 
+A **Replaced** badge is a button: it scrolls to and highlights the notification that replaced the old one.
+
 Without `max_height`, the card grows with “Show more”. In a sections view, you can also resize the card instead: with a fixed number of rows, the list scrolls inside it. The scroll position is kept when new notifications arrive or more are loaded.
 
 One card per topic: filter on the Android notification `channel` (`data.channel`) you already use in your automations, for example one card for Frigate and one for the server. Notifications without a channel (iOS, speakers, e-mail…) only show up in cards without a channel filter, or with `channels_mode: exclude`: that mode shows everything except the listed channels (same for `groups_mode`), for example a general card without the Frigate notifications that have their own card. On iOS, use `group` instead: the Companion app uses it on both iOS and Android to group notifications, and the `groups` option filters on it the same way.

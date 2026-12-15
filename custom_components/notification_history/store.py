@@ -1,8 +1,9 @@
 """Persistent history, kept in .storage/notification_history."""
+
 from __future__ import annotations
 
-from collections.abc import Callable
 import time
+from collections.abc import Callable
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -33,6 +34,24 @@ class HistoryStore:
         self._by_id = {r["id"]: r for r in self.records}
         self.backfilled = bool(data.get("backfilled"))
         self.channels_filled = bool(data.get("channels_filled"))
+        self._fill_replaced_by()
+
+    def _fill_replaced_by(self) -> None:
+        """Link replaced records made before 1.8.0 to the record that replaced them.
+
+        A record is replaced by the next newer record of the same target and tag.
+        """
+        changed = False
+        for old in self.records:
+            if old.get("status") != STATUS_REPLACED or old.get("replaced_by") or not old.get("tag"):
+                continue
+            for new in self.records:
+                if new["ts"] > old["ts"] and new["target"] == old["target"] and new.get("tag") == old["tag"]:
+                    old["replaced_by"] = new["id"]
+                    changed = True
+                    break
+        if changed:
+            self.schedule_save()
 
     def _data(self) -> dict[str, Any]:
         return {"backfilled": self.backfilled, "channels_filled": self.channels_filled, "records": self.records}
@@ -66,6 +85,7 @@ class HistoryStore:
                     and old["ts"] <= record["ts"]
                 ):
                     old["status"] = STATUS_REPLACED
+                    old["replaced_by"] = record["id"]
                     changed.append(old)
         self.records.append(record)
         if len(self.records) > 1 and self.records[-2]["ts"] > record["ts"]:

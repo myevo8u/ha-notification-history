@@ -37,6 +37,7 @@ PUBLIC_FIELDS = (
     "action_title",
     "action_ts",
     "deleted_ts",
+    "replaced_by",
 )
 
 

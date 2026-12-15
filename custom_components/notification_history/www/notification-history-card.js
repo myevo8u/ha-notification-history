@@ -31,6 +31,8 @@ const I18N = {
     hide_deleted: "Hide deleted",
     show_removed: "Show removed",
     hide_removed: "Hide removed",
+    replaced_by: "Show the notification that replaced this one",
+    replacement_missing: "The replacing notification is not in the current list.",
     f_title: "Title",
     f_limit: "Notifications shown before “Show more”",
     f_max_height: "Maximum height (px, empty: no limit, then scroll)",
@@ -75,6 +77,8 @@ const I18N = {
     hide_deleted: "Masquer les supprimées",
     show_removed: "Afficher les retirées",
     hide_removed: "Masquer les retirées",
+    replaced_by: "Afficher la notification qui a remplacé celle-ci",
+    replacement_missing: "La notification qui l'a remplacée n'est pas dans la liste actuelle.",
     f_title: "Titre",
     f_limit: "Notifications affichées avant « Voir plus »",
     f_max_height: "Hauteur maximale (px, vide : sans limite, puis défilement)",
@@ -478,6 +482,8 @@ class NotificationHistoryCard extends HTMLElement {
         .item { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--divider-color);
                 display: flex; flex-direction: column; gap: 8px; }
         .item.dim { opacity: 0.6; }
+        .item.hl { opacity: 1; border-color: var(--primary-color); box-shadow: 0 0 0 2px var(--primary-color);
+                   transition: box-shadow 0.3s, border-color 0.3s; }
         .head { display: flex; align-items: center; gap: 12px; }
         .head ha-icon { --mdc-icon-size: 22px; color: var(--state-icon-color, var(--primary-color)); flex: none; }
         .txt { flex: 1; min-width: 0; }
@@ -485,6 +491,8 @@ class NotificationHistoryCard extends HTMLElement {
         .meta { font-size: 12px; color: var(--secondary-text-color); margin-top: 2px; }
         .status { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; flex: none;
                   color: var(--secondary-text-color); border: 1px solid var(--divider-color); }
+        button.status { background: none; font-family: inherit; cursor: pointer; }
+        button.status:hover { border-color: var(--primary-color); color: var(--primary-color); }
         .msg { font-size: 14px; color: var(--primary-text-color); line-height: 1.4; overflow-wrap: anywhere; }
         .msg a { color: var(--primary-color); }
         .img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; cursor: zoom-in;
@@ -539,6 +547,7 @@ class NotificationHistoryCard extends HTMLElement {
       .join("");
     const del = this._config.delete !== false;
     const dim = n.deleted_ts || n.status === "replaced" || n.status === "removed";
+    const repl = n.status === "replaced" && n.replaced_by;
     return `<div class="item${dim ? " dim" : ""}">
             <div class="head">
               <ha-icon icon="${this._icon(n)}"></ha-icon>
@@ -546,7 +555,9 @@ class NotificationHistoryCard extends HTMLElement {
                 <div class="title">${esc(head)}</div>
                 <div class="meta"><span data-ts="${Number(n.ts) || 0}"></span>${this._config.show_target ? ` · ${esc(this._targetName(n))}` : ""}${this._config.show_channel && n.channel ? ` · ${esc(n.channel)}` : ""}${this._config.show_group && n.group ? ` · ${esc(n.group)}` : ""}</div>
               </div>
-              ${status ? `<span class="status">${esc(status)}</span>` : ""}
+              ${status ? (repl
+                ? `<button class="status" data-repl="${esc(n.replaced_by)}" title="${esc(this._t.replaced_by)}" aria-label="${esc(this._t.replaced_by)}">${esc(status)}</button>`
+                : `<span class="status">${esc(status)}</span>`) : ""}
               ${n.deleted_ts ? `<span class="status">${esc(this._t.deleted)}</span>` : ""}
               ${del ? `<button class="icon" data-del="${n.deleted_ts ? "restore" : "delete"}" title="${esc(n.deleted_ts ? this._t.restore : this._t.delete)}" aria-label="${esc(n.deleted_ts ? this._t.restore : this._t.delete)}"><ha-icon icon="${n.deleted_ts ? "mdi:restore" : "mdi:close"}"></ha-icon></button>` : ""}
             </div>
@@ -568,6 +579,9 @@ class NotificationHistoryCard extends HTMLElement {
     el.querySelectorAll("button[data-b]").forEach((b) => b.addEventListener("click", () => this._run(btns[Number(b.dataset.b)])));
     el.querySelectorAll("button[data-del]").forEach((b) =>
       b.addEventListener("click", () => this._delete(el._id, b.dataset.del === "delete"))
+    );
+    el.querySelectorAll("button[data-repl]").forEach((b) =>
+      b.addEventListener("click", () => this._highlight(b.dataset.repl))
     );
     // Same handling as the link buttons (same-origin paths open in HA, not a new tab).
     el.querySelectorAll("a[data-l]").forEach((a) =>
@@ -630,6 +644,20 @@ class NotificationHistoryCard extends HTMLElement {
     this._dates();
     if (anchor && anchor.parentNode === list) list.scrollTop = anchor.offsetTop - shift;
     else if (top > 0) list.scrollTop = top;
+  }
+
+  // A replaced notification's "Replaced" badge scrolls to and flashes the notification that
+  // replaced it (newer, so normally already loaded above it).
+  _highlight(id) {
+    const el = this._nodes?.get(id);
+    if (!el) {
+      this._toast(this._t.replacement_missing);
+      return;
+    }
+    el.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    el.classList.add("hl");
+    clearTimeout(this._hlTimer);
+    this._hlTimer = setTimeout(() => el.classList.remove("hl"), 2500);
   }
 
   _overlay(html) {
