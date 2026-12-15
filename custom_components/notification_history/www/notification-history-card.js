@@ -31,6 +31,8 @@ const I18N = {
     hide_deleted: "Hide deleted",
     show_removed: "Show removed",
     hide_removed: "Hide removed",
+    show_all: "Show all users",
+    only_mine: "Only mine",
     replaced_by: "Show the notification that replaced this one",
     replacement_missing: "The replacing notification is not in the current list.",
     f_title: "Title",
@@ -50,6 +52,7 @@ const I18N = {
     f_delete: "Delete button (the notification stays in the history, see “Show deleted”)",
     f_show_deleted: "Show deleted notifications by default",
     f_show_removed: "Show notifications removed by Home Assistant by default",
+    f_show_all: "Admins: show notifications for all users by default",
   },
   fr: {
     empty: "Aucune notification.",
@@ -77,6 +80,8 @@ const I18N = {
     hide_deleted: "Masquer les supprimées",
     show_removed: "Afficher les retirées",
     hide_removed: "Masquer les retirées",
+    show_all: "Tous les utilisateurs",
+    only_mine: "Seulement les miennes",
     replaced_by: "Afficher la notification qui a remplacé celle-ci",
     replacement_missing: "La notification qui l'a remplacée n'est pas dans la liste actuelle.",
     f_title: "Titre",
@@ -96,6 +101,7 @@ const I18N = {
     f_delete: "Bouton Supprimer (la notification reste dans l'historique, voir « Afficher les supprimées »)",
     f_show_deleted: "Afficher les notifications supprimées par défaut",
     f_show_removed: "Afficher les notifications retirées par Home Assistant par défaut",
+    f_show_all: "Admins : afficher les notifications de tous les utilisateurs par défaut",
   },
 };
 
@@ -149,6 +155,7 @@ class NotificationHistoryCard extends HTMLElement {
         { name: "delete", selector: { boolean: {} } },
         { name: "show_deleted", selector: { boolean: {} } },
         { name: "show_removed", selector: { boolean: {} } },
+        { name: "show_all", selector: { boolean: {} } },
       ],
       computeLabel: (s) => t(`f_${s.name}`),
     };
@@ -162,6 +169,7 @@ class NotificationHistoryCard extends HTMLElement {
     this._config = { limit: 15, show_target: true, frigate: true, delete: true, ...config };
     this._showDeleted = !!this._config.show_deleted; // switched from the card, not saved
     this._showRemoved = !!this._config.show_removed; // switched from the card, not saved
+    this._showAll = !!this._config.show_all; // admins only; switched from the card, not saved
     this._items = null;
     this._more = false;
     this._list = null; // the shell (title, styles) depends on the config: built again
@@ -220,6 +228,8 @@ class NotificationHistoryCard extends HTMLElement {
       const list = this._config[k];
       if (Array.isArray(list) && list.length) f[this._config[`${k}_mode`] === "exclude" ? `exclude_${k}` : k] = list;
     }
+    // Admins default to their own notifications; the card toggle switches to everyone's.
+    if (this._hass?.user?.is_admin && !this._showAll) f.only_mine = true;
     return f;
   }
 
@@ -513,6 +523,7 @@ class NotificationHistoryCard extends HTMLElement {
         <div class="header">
           <div class="title-card">${esc(this._config.title || "")}</div>
           <button class="btn toggle" data-toggle-removed><ha-icon></ha-icon><span></span></button>
+          ${this._hass?.user?.is_admin ? `<button class="btn toggle" data-toggle-all><ha-icon></ha-icon><span></span></button>` : ""}
           ${this._config.delete !== false ? `<button class="btn toggle" data-toggle><ha-icon></ha-icon><span></span></button>` : ""}
         </div>
         <div class="list"></div>
@@ -526,6 +537,11 @@ class NotificationHistoryCard extends HTMLElement {
     this._toggleRemoved = this.shadowRoot.querySelector("[data-toggle-removed]");
     this._toggleRemoved?.addEventListener("click", () => {
       this._showRemoved = !this._showRemoved;
+      this._resubscribe();
+    });
+    this._toggleAll = this.shadowRoot.querySelector("[data-toggle-all]");
+    this._toggleAll?.addEventListener("click", () => {
+      this._showAll = !this._showAll;
       this._resubscribe();
     });
     this._nodes = new Map(); // notification id -> its element
@@ -612,6 +628,11 @@ class NotificationHistoryCard extends HTMLElement {
       this._toggleRemoved.classList.toggle("on", this._showRemoved);
       this._toggleRemoved.querySelector("ha-icon").setAttribute("icon", this._showRemoved ? "mdi:eye-off-outline" : "mdi:eye-outline");
       this._toggleRemoved.querySelector("span").textContent = this._showRemoved ? t.hide_removed : t.show_removed;
+    }
+    if (this._toggleAll) {
+      this._toggleAll.classList.toggle("on", this._showAll);
+      this._toggleAll.querySelector("ha-icon").setAttribute("icon", this._showAll ? "mdi:account-group-outline" : "mdi:account-outline");
+      this._toggleAll.querySelector("span").textContent = this._showAll ? t.only_mine : t.show_all;
     }
     const next = new Map();
     let nodes = [];

@@ -45,8 +45,10 @@ def _manager(hass: HomeAssistant):
     return hass.data.get(DOMAIN)
 
 
-def _visible(record: dict[str, Any], user) -> bool:
-    """Admins see everything, other users only the devices registered with their account."""
+def _visible(record: dict[str, Any], user, only_mine: bool = False) -> bool:
+    """Admins see everything unless only_mine, other users only the devices registered with their account."""
+    if only_mine:
+        return record.get("owner") is not None and record["owner"] == user.id
     return user.is_admin or (record.get("owner") is not None and record["owner"] == user.id)
 
 
@@ -85,6 +87,7 @@ FILTERS = {
     vol.Optional("exclude_channels"): [str],
     vol.Optional("exclude_groups"): [str],
     vol.Optional("exclude_statuses"): [str],
+    vol.Optional("only_mine"): bool,
     vol.Optional("search"): str,
 }
 
@@ -125,7 +128,7 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
         if skipping:
             skipping = record["id"] != before_id
             continue
-        if not _visible(record, connection.user) or not _matches(record, msg):
+        if not _visible(record, connection.user, msg.get("only_mine", False)) or not _matches(record, msg):
             continue
         if record.get("deleted_ts") and not msg["include_deleted"]:
             continue
@@ -148,7 +151,7 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     def forward(record: dict[str, Any] | None) -> None:
         if record is None:
             connection.send_message(websocket_api.event_message(msg["id"], {"reload": True}))
-        elif _visible(record, connection.user) and _matches(record, msg):
+        elif _visible(record, connection.user, msg.get("only_mine", False)) and _matches(record, msg):
             connection.send_message(websocket_api.event_message(msg["id"], {"record": _public(record)}))
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_UPDATED, forward)
