@@ -198,14 +198,21 @@ class NotificationHistoryCard extends HTMLElement {
     this._list = null; // the shell (title, styles) depends on the config: built again
     this._error = null;
     this._signed = this._signed || new Map(); // path -> { url, until } or { pending: true }
+    this._prefsApplied = false;
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
-    if (this._hass) this._resubscribe();
+    if (this._hass) {
+      this._applyPrefs();
+      this._resubscribe();
+    }
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    if (first) this._loadOptions();
+    if (first) {
+      this._applyPrefs();
+      this._loadOptions();
+    }
     if (first || hass.connection !== this._conn) this._resubscribe();
   }
 
@@ -242,6 +249,38 @@ class NotificationHistoryCard extends HTMLElement {
 
   get _t() {
     return I18N[(this._hass?.locale?.language || "en").slice(0, 2)] || I18N.en;
+  }
+
+  // Header toggles are remembered per Home Assistant user in this browser (card config
+  // still provides the default for a user who has never toggled them).
+  _prefKey(name) {
+    return `notification_history.${this._hass?.user?.id || "default"}.${name}`;
+  }
+
+  _readPref(name) {
+    try {
+      const v = localStorage.getItem(this._prefKey(name));
+      return v === null ? null : v === "1";
+    } catch (e) {
+      return null;
+    }
+  }
+
+  _writePref(name, value) {
+    try {
+      localStorage.setItem(this._prefKey(name), value ? "1" : "0");
+    } catch (e) {
+      // storage unavailable: the preference just isn't remembered
+    }
+  }
+
+  _applyPrefs() {
+    if (this._prefsApplied || !this._hass?.user) return;
+    this._prefsApplied = true;
+    for (const [name, prop] of [["show_deleted", "_showDeleted"], ["show_removed", "_showRemoved"], ["show_all", "_showAll"]]) {
+      const v = this._readPref(name);
+      if (v !== null) this[prop] = v;
+    }
   }
 
   _filters() {
@@ -627,16 +666,19 @@ class NotificationHistoryCard extends HTMLElement {
     this._toggle = this.shadowRoot.querySelector("[data-toggle]");
     this._toggle?.addEventListener("click", () => {
       this._showDeleted = !this._showDeleted;
+      this._writePref("show_deleted", this._showDeleted);
       this._load();
     });
     this._toggleRemoved = this.shadowRoot.querySelector("[data-toggle-removed]");
     this._toggleRemoved?.addEventListener("click", () => {
       this._showRemoved = !this._showRemoved;
+      this._writePref("show_removed", this._showRemoved);
       this._resubscribe();
     });
     this._toggleAll = this.shadowRoot.querySelector("[data-toggle-all]");
     this._toggleAll?.addEventListener("click", () => {
       this._showAll = !this._showAll;
+      this._writePref("show_all", this._showAll);
       this._resubscribe();
     });
     this._clearBtn = this.shadowRoot.querySelector("[data-clear-visible]");
